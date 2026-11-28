@@ -2,6 +2,10 @@
 <!DOCTYPE html>
 <html lang="gu">
 <head>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#12834b">
+  
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sarvadi Bazaar</title>
@@ -41,6 +45,17 @@ hr{border:0;border-top:1px solid #eee}
 .empty{text-align:center;padding:25px;color:#777}
 </style>
 </head>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .then(() => console.log("Sarvadi Bazaar App Ready"))
+      .catch(err => console.log(err));
+  });
+}
+</script>
+  
 <body>
 <header>
 
