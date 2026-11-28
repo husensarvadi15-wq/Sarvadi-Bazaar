@@ -1,0 +1,653 @@
+
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sarvadi Bazaar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f6f2;color:#222}
+header{background:#12834b;color:white;padding:17px 15px 12px}
+header h1{margin:0;font-size:25px}
+header p{margin:6px 0}
+.container{max-width:850px;margin:auto;padding:13px}
+button{border:0;border-radius:10px;padding:11px 13px;background:#12834b;color:white;font-weight:bold;cursor:pointer}
+button:active{opacity:.7;transform:scale(.96);filter:brightness(.9);transition:.1s}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+nav button{background:white;color:#12834b}
+input,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;margin:7px 0;font-size:16px}
+.card{background:white;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 9px #0000000b}
+h2{font-size:20px;color:#12834b;margin-top:5px}
+h3{font-size:17px}
+.hero{background:linear-gradient(135deg,#12834b,#40b879);color:white;border-radius:18px;padding:20px}
+.hero h2{color:white;font-size:24px}
+.search{background:white;color:#222}
+.category{display:flex;gap:8px;flex-wrap:wrap}
+.category button{background:#edf7f0;color:#12834b;border:1px solid #d6eadb}
+.category button.active{background:#12834b;color:white}
+.product{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.item{padding:13px 0;border-bottom:1px solid #eee}
+.price{font-size:18px;font-weight:bold;color:#12834b}
+.small{font-size:13px;color:#777}
+.stat{background:#f1f8f4;padding:12px;border-radius:12px;margin:10px 0}
+.danger{background:#c62828}
+.secondary{background:#555}
+.warning{background:#e68a00}
+hr{border:0;border-top:1px solid #eee}
+.rules{background:#fff8e7;border:1px solid #f0dfad;border-radius:15px;padding:15px}
+.rules li{margin:9px 0}
+.badge{background:#e5f4e9;color:#12834b;border-radius:20px;padding:5px 10px;font-size:12px}
+.empty{text-align:center;padding:25px;color:#777}
+</style>
+</head>
+<body>
+<header>
+
+<h1>🛒 Sarvadi Bazaar</h1>
+<p>તમારા ઘર સુધી, તમારી ખરીદી</p>
+<nav>
+<button onclick="showProducts()">🛍️ ખરીદી</button>
+<button onclick="showHistory()">📋 મારા ઓર્ડર</button>
+<button onclick="showAdmin()">👑 Admin</button>
+</nav>
+<p id="connection" class="small" style="color:white">Firebase જોડાઈ રહ્યું છે...</p>
+</header>
+<div class="container" id="main"></div>
+<script>
+window.addEventListener("error",function(e){
+document.getElementById("connection").innerText=
+"JavaScript Error: "+e.message;
+});
+window.addEventListener("unhandledrejection",function(e){
+document.getElementById("connection").innerText=
+"Firebase Error: "+e.reason;
+});
+</script>
+<script type="module">
+import {initializeApp}
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import {
+getAuth,signInAnonymously,signInWithEmailAndPassword,signOut
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+import {
+getFirestore,collection,addDoc,getDocs,query,where,
+updateDoc,deleteDoc,doc,serverTimestamp,getDoc,setDoc
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
+
+const firebaseConfig={
+apiKey:"AIzaSyDQIpS2_zOczTXjwMF7v2eW6teWXJeFxHE",
+authDomain:"sarvadi-bazaar.firebaseapp.com",
+projectId:"sarvadi-bazaar",
+storageBucket:"sarvadi-bazaar.firebasestorage.app",
+messagingSenderId:"258184556009",
+appId:"1:258184556009:web:f8e561184e8df60749af78"
+};
+
+const customerApp=initializeApp(firebaseConfig,"CustomerApp");
+const adminApp=initializeApp(firebaseConfig,"AdminApp");
+const customerAuth=getAuth(customerApp);
+const adminAuth=getAuth(adminApp);
+const customerDb=getFirestore(customerApp);
+const adminDb=getFirestore(adminApp);
+const WHATSAPP_NUMBER="918980056239";
+
+let ready=false,cart=[],products=[],orderOpen=true;
+
+function saveCart(){
+localStorage.setItem("sb_cart",JSON.stringify(cart));
+}
+function saveCustomer(){
+localStorage.setItem("sb_customer",JSON.stringify({
+name:document.getElementById("customer")?.value||"",
+phone:document.getElementById("phone")?.value||"",
+address:document.getElementById("address")?.value||"",
+landmark:document.getElementById("landmark")?.value||""
+}));
+}
+function loadCart(){
+let saved=localStorage.getItem("sb_cart");
+if(saved){
+cart=JSON.parse(saved);
+}
+
+}
+
+function loadCustomer(){
+let saved=localStorage.getItem("sb_customer");
+if(!saved)return;
+let c=JSON.parse(saved);
+if(document.getElementById("customer"))
+document.getElementById("customer").value=c.name||"";
+if(document.getElementById("phone"))
+document.getElementById("phone").value=c.phone||"";
+if(document.getElementById("address"))
+document.getElementById("address").value=c.address||"";
+if(document.getElementById("landmark"))
+document.getElementById("landmark").value=c.landmark||"";
+}
+let selectedCategory="બધી વસ્તુઓ",searchText="";
+
+const categories=[
+"બધી વસ્તુઓ","કરિયાણું","નાસ્તો","ઘર અને પર્સનલ કેર"
+];
+
+const defaultProducts=[
+{name:"આટા",price:40,cat:"કરિયાણું"},
+{name:"ચોખા",price:60,cat:"કરિયાણું"},
+{name:"તુવેર દાળ",price:110,cat:"કરિયાણું"},
+{name:"ખાંડ",price:45,cat:"કરિયાણું"},
+{name:"મીઠું",price:20,cat:"કરિયાણું"},
+{name:"ચા પત્તી",price:120,cat:"કરિયાણું"},
+{name:"બિસ્કિટ",price:20,cat:"નાસ્તો"},
+{name:"ચિપ્સ",price:20,cat:"નાસ્તો"},
+{name:"નમકીન",price:40,cat:"નાસ્તો"},
+{name:"ચોકલેટ",price:30,cat:"નાસ્તો"},
+{name:"સાબુ",price:35,cat:"ઘર અને પર્સનલ કેર"},
+{name:"શેમ્પૂ",price:60,cat:"ઘર અને પર્સનલ કેર"},
+{name:"ટૂથપેસ્ટ",price:50,cat:"ઘર અને પર્સનલ કેર"},
+{name:"ડિટર્જન્ટ",price:80,cat:"ઘર અને પર્સનલ કેર"}
+];
+
+function isAdmin(){
+return adminAuth.currentUser && !adminAuth.currentUser.isAnonymous;
+}
+function checkReady(){
+if(!ready||!customerAuth.currentUser){
+alert("Firebase તૈયાર નથી.");return false;
+}
+return true;
+}
+function safe(v){
+return String(v??"").replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+}
+async function startFirebase(){
+try{
+if(!customerAuth.currentUser)await signInAnonymously(customerAuth);
+ready=true;
+document.getElementById("connection").innerText="☁️ Cloud જોડાયેલ";
+loadCart();
+await loadStoreSettings();
+await loadProducts();
+showProducts();
+}catch(e){
+document.getElementById("connection").innerText="Cloud જોડાયું નથી";
+alert("Firebase Error: "+e.message);
+}
+}
+async function loadStoreSettings(){
+const snap=await getDoc(doc(customerDb,"settings","store"));
+orderOpen=snap.exists()?snap.data().orderOpen!==false:true;
+}
+async function loadProducts(){
+const snap=await getDocs(collection(customerDb,"products"));
+products=snap.docs.map(d=>({id:d.id,...d.data()}))
+.filter(p=>p.active!==false)
+.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+}
+function total(){return cart.reduce((s,p)=>s+p.price*p.qty,0)}
+function charge(t){if(t<=200)return 20;if(t<=500)return 35;return 50}
+
+function add(id){
+if(!orderOpen){alert("હાલમાં નવા ઓર્ડર બંધ છે.");return}
+let p=products.find(x=>x.id===id);if(!p)return;
+let e=cart.find(x=>x.id===id);
+if(e)e.qty++;else cart.push({...p,qty:1});
+saveCart();
+renderCartCard();
+alert("વસ્તુ કાર્ટમાં ઉમેરાઈ ગઈ છે. 🛒");
+}
+function qty(id,d){
+let p=cart.find(x=>x.id===id);if(!p)return;
+p.qty+=d;if(p.qty<=0)cart=cart.filter(x=>x.id!==id);
+saveCart();
+renderCartCard();
+}
+
+function showProducts(){
+renderStore();
+}
+async function renderStore(){
+const m=document.getElementById("main");
+m.innerHTML="<div class='card'>વસ્તુઓ લોડ થઈ રહી છે...</div>";
+try{
+await loadStoreSettings();await loadProducts();
+m.innerHTML=`
+<div class="hero">
+<h2>🛒 Sarvadi Bazaar</h2>
+<p>ગઢડાની સ્થાનિક ખરીદી હવે સરળ!</p>
+<p>🕔 સાંજે 5 થી 8 વાગ્યા સુધી ડિલિવરી</p>
+</div>
+
+<div class="card">
+<h3>🔍 તમારી વસ્તુ શોધો</h3>
+<input class="search" id="searchBox" placeholder="વસ્તુનું નામ શોધો..." value="${safe(searchText)}" oninput="searchProducts(this.value)">
+<div class="category" id="categories"></div>
+</div>
+
+<div class="rules">
+<h3>📌 અમારી ડિલિવરીના નિયમો</h3>
+<ul>
+<li>📍 ડિલિવરી ફક્ત ગઢડા (સ્વામિનારાયણ)માં.</li>
+<li>🕔 ડિલિવરીનો સમય સાંજે 5 થી 8 વાગ્યા સુધી.</li>
+<li>🏍️ મોટરસાઇકલમાં સુરક્ષિત રીતે લઈ જઈ શકાય એટલા જ ઓર્ડર સ્વીકારવામાં આવશે.</li>
+<li>📦 વધારે ભાર અથવા અસુરક્ષિત ડિલિવરીનો ઓર્ડર સ્વીકારવામાં આવશે નહીં.</li>
+<li>🔁 પસંદ કરેલી બ્રાન્ડ ઉપલબ્ધ ન હોય તો બીજી ઉપલબ્ધ બ્રાન્ડ મોકલી શકાય.</li>
+<li>🛒 ઓર્ડર મોકલતાં પહેલાં વસ્તુઓ અને સરનામું ચકાસો.</li>
+</ul>
+</div>
+
+<div class="card" id="storeStatus">
+${orderOpen?
+"<p style='color:#12834b'><b>🟢 હાલમાં નવા ઓર્ડર ચાલુ છે.</b></p>":
+"<p style='color:#c62828'><b>🔴 હાલમાં નવા ઓર્ડર બંધ છે.</b></p>"}
+</div>
+<div id="productList"></div>
+<div id="cartCard"></div>`;
+
+renderCategories();
+renderProductList();
+renderCartCard();
+}catch(e){
+m.innerHTML=`<div class="card">વસ્તુઓ લોડ થઈ નથી: ${safe(e.message)}</div>`;
+}
+}
+
+function renderCategories(){
+let c=document.getElementById("categories");if(!c)return;
+c.innerHTML=categories.map(cat=>`
+<button class="${selectedCategory===cat?"active":""}"
+onclick="chooseCategory('${cat}')">${cat}</button>`).join("");
+}
+function chooseCategory(cat){
+selectedCategory=cat;renderCategories();renderProductList();
+}
+function searchProducts(v){
+searchText=v;renderProductList();
+}
+function renderProductList(){
+let box=document.getElementById("productList");if(!box)return;
+if(!orderOpen){
+box.innerHTML=`<div class="card empty">
+<h2>🔴 હાલમાં નવા ઓર્ડર બંધ છે</h2>
+<p>હાલમાં અમે નવા ઓર્ડર સ્વીકારી શકતા નથી.</p>
+</div>`;
+return;
+}
+let arr=products.filter(p=>
+(selectedCategory==="બધી વસ્તુઓ"||p.cat===selectedCategory)&&
+(p.name||"").toLowerCase().includes(searchText.toLowerCase())
+);
+if(!arr.length){
+box.innerHTML=`<div class="card empty">આ શોધમાં કોઈ વસ્તુ મળી નથી.</div>`;
+return;
+}
+box.innerHTML=arr.map(p=>`
+<div class="card">
+<div class="product">
+<div>
+<b>${safe(p.name)}</b>
+<p class="small">${safe(p.cat||"")}</p>
+<span class="price">₹${Number(p.price)||0}</span>
+</div>
+<button onclick="add('${p.id}')">+ ઉમેરો</button>
+</div>
+</div>`).join("");
+}
+function renderCartCard(){
+let box=document.getElementById("cartCard");if(!box)return;
+if(!orderOpen){box.innerHTML="";return}
+box.innerHTML=`
+<div class="card">
+<h2>🛒 તમારો કાર્ટ</h2>
+<div id="cartArea"></div>
+<p class="small">પસંદ કરેલી બ્રાન્ડ ઉપલબ્ધ ન હોય તો બીજી બ્રાન્ડ મોકલી શકાય.</p>
+<h2>📦 ઓર્ડર વિગતો</h2>
+<p style="background:#e8f5e9;padding:10px;border-radius:8px;color:#137333">
+🚚 ડિલિવરી અંદાજે 1 દિવસમાં થશે.<br>
+🕔 ડિલિવરીનો સમય: સાંજે 5 થી 8 વાગ્યા સુધી.<br>
+📍 ફક્ત ગઢડા (સ્વામિના) જ ઓર્ડર લેવામાં આવશે.<br>
+💳 WhatsApp માં ઓર્ડર મોકલ્યા પછી ફરજિયાત બિલનું ઓનલાઈન પેમેન્ટ કરવાનું રહેશે.
+</p>
+<input id="customer" placeholder="તમારું નામ">
+<input id="phone" type="tel" placeholder="10 અંકનો મોબાઇલ નંબર">
+<input id="address" placeholder="ઘરનું સરનામું">
+<input id="landmark" placeholder="નજીકનું સ્થળ (વૈકલ્પિક)">
+
+<select id="area"><option value="ગઢડા (સ્વામિનારાયણ)">ગઢડા (સ્વામિનારાયણ)</option></select>
+<button style="width:100%;margin-top:12px"
+onclick="placeOrder()">📲 WhatsApp પર ઓર્ડર મોકલો</button>
+</div>`;
+updateCart();
+loadCustomer();
+["customer","phone","address","landmark"].forEach(id=>{
+document.getElementById(id).addEventListener("input",saveCustomer);
+});
+function updateCart(){
+let a=document.getElementById("cartArea");if(!a)return;
+if(!cart.length){a.innerHTML="<div class='empty'>કાર્ટ ખાલી છે.</div>";return}
+let t=total(),f=charge(t);
+a.innerHTML=`
+${cart.map(p=>`
+<div class="item product">
+<span>${safe(p.name)} × ${p.qty}<br><b>₹${p.price*p.qty}</b></span>
+<div><button onclick="qty('${p.id}',-1)">−</button>
+<button onclick="qty('${p.id}',1)">+</button></div>
+</div>`).join("")}
+<p>વસ્તુઓનું બિલ: ₹${t}</p>
+<p>ડિલિવરી: ₹${f}</p>
+<h3>કુલ: ₹${t+f}</h3>`;
+}
+}
+
+async function placeOrder(){
+try{
+await loadStoreSettings();
+if(!orderOpen){alert("હાલમાં નવા ઓર્ડર બંધ છે.");showProducts();return}
+await loadProducts();
+if(cart.length===0){alert("કાર્ટ ખાલી છે.");return}
+let n=document.getElementById("customer").value.trim();
+let ph=document.getElementById("phone").value.trim();
+let ad=document.getElementById("address").value.trim();
+let lm=document.getElementById("landmark").value.trim();
+let ar=document.getElementById("area").value;
+if(!n||!ph||!ad){alert("નામ, મોબાઇલ અને સરનામું ભરો.");return}
+if(!/^[6-9]\d{9}$/.test(ph)){alert("યોગ્ય મોબાઇલ નંબર નાખો.");return}
+let t=total(),f=charge(t);
+let order={
+orderNo:"SB"+Date.now(),
+date:new Date().toLocaleString("gu-IN"),
+userId:customerAuth.currentUser.uid,
+customer:n,phone:ph,address:ad,landmark:lm,area:ar,
+items:cart.map(p=>({name:p.name,price:p.price,qty:p.qty})),
+subtotal:t,delivery:f,total:t+f,
+
+status:"નવો ઓર્ડર",createdAt:serverTimestamp()
+};
+await addDoc(collection(customerDb,"orders"),order);
+let msg=`SARVADI BAZAAR ઓર્ડર
+ઓર્ડર નંબર: ${order.orderNo}
+નામ: ${n}
+મોબાઇલ: ${ph}
+સરનામું: ${ad}
+વિસ્તાર: ${ar}
+નજીકનું સ્થળ: ${lm||"નથી"}
+
+વસ્તુઓ:
+${cart.map(p=>p.name+" x "+p.qty+" = ₹"+p.price*p.qty).join("\n")}
+
+વસ્તુઓનું બિલ: ₹${t}
+ડિલિવરી: ₹${f}
+કુલ: ₹${t+f}
+ડિલિવરી સમય: ઓર્ડર આપ્યાના અંદાજે 1 દિવસમાં
+ડિલિવરી સમય: સાંજે 5 થી 8`;
+cart=[];
+localStorage.removeItem("sb_cart");
+
+
+alert("તમારો ઓર્ડર નોંધાઈ ગયો છે! હવે WhatsApp ખોલાઈ રહ્યું છે. 😊");
+showProducts();
+window.open("https://wa.me/"+WHATSAPP_NUMBER+"?text="+encodeURIComponent(msg),"_blank");
+}catch(e){alert("ઓર્ડર સેવ થયો નથી: "+e.message)}
+}
+
+function orderHTML(o,admin=false){
+return `<div class="item">
+<h3>${safe(o.orderNo)}</h3>
+<p>તારીખ: ${safe(o.date)}</p>
+<p>ગ્રાહક: ${safe(o.customer)}</p>
+<p>મોબાઇલ: ${safe(o.phone)}</p>
+<p>સરનામું: ${safe(o.address)}</p>
+<p>વિસ્તાર: ${safe(o.area)}</p>
+<ul>${(o.items||[]).map(p=>`<li>${safe(p.name)} × ${p.qty} — ₹${p.price*p.qty}</li>`).join("")}</ul>
+<p>વસ્તુઓ: ₹${o.subtotal}</p>
+<p>ડિલિવરી: ₹${o.delivery}</p>
+<h3>કુલ: ₹${o.total}</h3>
+<p><b>સ્ટેટસ: ${safe(o.status||"નવો ઓર્ડર")}</b></p>
+
+
+${admin?`
+<label>ઓર્ડર સ્ટેટસ બદલો</label>
+<select onchange="updateStatus('${o.id}',this.value)">
+<option ${o.status==="નવો ઓર્ડર"?"selected":""}>નવો ઓર્ડર</option>
+<option ${o.status==="ખરીદી થઈ ગઈ"?"selected":""}>ખરીદી થઈ ગઈ</option>
+<option ${o.status==="ડિલિવરી થઈ ગઈ"?"selected":""}>ડિલિવરી થઈ ગઈ</option>
+</select>
+<button class="danger" onclick="deleteOrder('${o.id}')">ઓર્ડર ડિલીટ</button>`:""}
+</div>`;
+}
+async function getOrders(){
+if(!isAdmin())throw new Error("Admin Login જરૂરી છે.");
+let snap=await getDocs(collection(adminDb,"orders"));
+return snap.docs.map(d=>({id:d.id,...d.data()}));
+}
+async function showHistory(){
+if(!checkReady())return;
+let m=document.getElementById("main");
+m.innerHTML="<div class='card'>ઓર્ડર લોડ થઈ રહ્યા છે...</div>";
+try{
+if(isAdmin()){
+let h=await getOrders();
+m.innerHTML=`<div class="card"><h2>📋 બધા ગ્રાહકોના ઓર્ડર</h2>
+${h.length?h.map(o=>orderHTML(o,true)).join(""):"હજુ કોઈ ઓર્ડર નથી."}</div>`;
+}else{
+let q=query(collection(customerDb,"orders"),where("userId","==",customerAuth.currentUser.uid));
+let snap=await getDocs(q);
+let h=snap.docs.map(d=>({id:d.id,...d.data()}));
+h.sort((a,b)=>(b.orderNo||"").localeCompare(a.orderNo||""));
+m.innerHTML=`<div class="card"><h2>📋 મારા ઓર્ડર</h2>
+<p class="small">અહીં ફક્ત તમારા પોતાના ઓર્ડર દેખાશે.</p>
+${h.length?h.map(o=>orderHTML(o,false)).join(""):"હજુ તમે કોઈ ઓર્ડર કર્યો નથી."}
+<button onclick="showProducts()">🛍️ ખરીદી ચાલુ રાખો</button></div>`;
+}
+}catch(e){m.innerHTML=`<div class="card">ઓર્ડર લોડ થયા નથી: ${safe(e.message)}</div>`}
+}
+function showAdmin(){
+let m=document.getElementById("main");
+if(!isAdmin()){
+m.innerHTML=`<div class="card"><h2>👑 Admin Login</h2>
+<input id="adminEmail" type="email" placeholder="Admin Email">
+<input id="adminPassword" type="password" placeholder="Admin Password">
+<button style="width:100%" onclick="adminLogin()">Login</button></div>`;
+return;
+}
+loadAdmin();
+}
+async function adminLogin(){
+let email=document.getElementById("adminEmail").value.trim();
+let password=document.getElementById("adminPassword").value;
+if(!email||!password){alert("Email અને Password નાખો.");return}
+try{await signInWithEmailAndPassword(adminAuth,email,password);showAdmin()}
+catch(e){alert("Admin Login થયું નથી: "+e.message)}
+}
+async function loadAdmin(){
+let m=document.getElementById("main");
+m.innerHTML="<div class='card'>Admin લોડ થઈ રહ્યો છે...</div>";
+try{
+let h=await getOrders();await loadStoreSettings();
+let newOrders=h.filter(o=>o.status==="નવો ઓર્ડર").length;
+let bought=h.filter(o=>o.status==="ખરીદી થઈ ગઈ").length;
+let delivered=h.filter(o=>o.status==="ડિલિવરી થઈ ગઈ").length;
+let allTotal=h.reduce((s,o)=>s+(Number(o.total)||0),0);
+let deliveredTotal=h.filter(o=>o.status==="ડિલિવરી થઈ ગઈ").reduce((s,o)=>s+(Number(o.total)||0),0);
+m.innerHTML=`
+<div class="card">
+<h2>👑 Sarvadi Bazaar Admin</h2>
+<div class="stat">📦 કુલ ઓર્ડર <h2>${h.length}</h2></div>
+<div class="stat">🆕 નવા ઓર્ડર <h2>${newOrders}</h2></div>
+<div class="stat">🛍️ ખરીદી થઈ ગઈ <h2>${bought}</h2></div>
+<div class="stat">🚚 ડિલિવરી થઈ ગઈ <h2>${delivered}</h2></div>
+<div class="stat">💰 બધા ઓર્ડરની કુલ રકમ <h2>₹${allTotal}</h2></div>
+<div class="stat">💵 ડિલિવરી થયેલા ઓર્ડરની રકમ <h2>₹${deliveredTotal}</h2></div>
+<div class="stat">
+<h3>🛑 નવા ઓર્ડર કંટ્રોલ</h3>
+<p>હાલની સ્થિતિ: <b style="color:${orderOpen?"green":"#c62828"}">${orderOpen?"ઓર્ડર ચાલુ છે":"ઓર્ડર બંધ છે"}</b></p>
+<button class="${orderOpen?"danger":""}" style="width:100%" onclick="toggleOrders()">${orderOpen?"નવા ઓર્ડર બંધ કરો":"નવા ઓર્ડર ફરી ચાલુ કરો"}</button>
+</div>
+<button onclick="showAdminHistory()">📋 ઓર્ડર જુઓ</button>
+<button onclick="showProductManager()">📦 વસ્તુ મેનેજમેન્ટ</button>
+<button onclick="showProducts()">🏠 હોમ</button>
+<button onclick="loadAdmin()">🔄 Refresh</button>
+<button class="danger" onclick="adminLogout()">Logout</button>
+</div>`;
+}catch(e){m.innerHTML=`<div class="card">Admin લોડ થયો નથી: ${safe(e.message)}</div>`}
+}
+
+
+
+async function toggleOrders(){
+if(!isAdmin()){alert("Admin Login જરૂરી છે.");return}
+try{
+await loadStoreSettings();
+let next=!orderOpen;
+await setDoc(doc(adminDb,"settings","store"),{orderOpen:next,updatedAt:serverTimestamp()},{merge:true});
+orderOpen=next;
+alert(next?"નવા ઓર્ડર ફરી ચાલુ થયા.":"નવા ઓર્ડર બંધ થયા.");
+loadAdmin();
+}catch(e){alert("સ્થિતિ બદલી શકાઈ નથી: "+e.message)}
+}
+  
+async function showProductManager(){
+if(!isAdmin()){alert("Admin Login જરૂરી છે.");return}
+let m=document.getElementById("main");
+try{
+await loadProducts();
+m.innerHTML=`
+<div class="card">
+<h2>📦 વસ્તુ મેનેજમેન્ટ</h2>
+<p class="small">નવી વસ્તુ ઉમેરો અથવા હાલની વસ્તુની કિંમત બદલો.</p>
+<input id="pName" placeholder="વસ્તુનું નામ">
+<select id="pCat"><option>કરિયાણું</option><option>નાસ્તો</option><option>ઘર અને પર્સનલ કેર</option></select>
+<input id="pPrice" type="number" min="0.01" step="0.01" placeholder="કિંમત રૂપિયા માં">
+<input id="pId" type="hidden">
+<button style="width:100%" onclick="saveProduct()">💾 વસ્તુ સેવ કરો</button>
+<button class="secondary" style="width:100%" onclick="clearProductForm()">નવું ફોર્મ</button>
+</div>
+<div class="card">
+<h2>હાલની વસ્તુઓ</h2>
+${products.length?products.map(p=>`
+<div class="item">
+<b>${safe(p.name)}</b> — ₹${p.price}
+<p class="small">${safe(p.cat)}</p>
+<button onclick="editProduct('${p.id}')">કિંમત / નામ બદલો</button>
+<button class="danger" onclick="disableProduct('${p.id}')">વસ્તુ બંધ કરો</button>
+</div>`).join(""):"હજુ કોઈ વસ્તુ નથી."}
+<button class="warning" style="width:100%" onclick="seedProducts()">ડેમો વસ્તુઓ ઉમેરો</button>
+<button onclick="loadAdmin()">Admin પર પાછા જાઓ</button>
+</div>`;
+}catch(e){m.innerHTML=`<div class="card">વસ્તુઓ લોડ થઈ નથી: ${safe(e.message)}</div>`}
+}
+function clearProductForm(){
+document.getElementById("pId").value="";
+document.getElementById("pName").value="";
+document.getElementById("pPrice").value="";
+document.getElementById("pCat").value="કરિયાણું";
+}
+function editProduct(id){
+let p=products.find(x=>x.id===id);if(!p)return;
+document.getElementById("pId").value=p.id;
+document.getElementById("pName").value=p.name;
+document.getElementById("pPrice").value=p.price;
+document.getElementById("pCat").value=p.cat;
+window.scrollTo(0,0);
+}
+async function saveProduct(){
+if(!isAdmin()){alert("Admin Login જરૂરી છે.");return}
+let id=document.getElementById("pId").value;
+let name=document.getElementById("pName").value.trim();
+let cat=document.getElementById("pCat").value;
+let price=Number(document.getElementById("pPrice").value);
+if(!name||!Number.isFinite(price)||price<=0){alert("વસ્તુનું નામ અને યોગ્ય કિંમત નાખો.");return}
+try{
+let data={name,cat,price,active:true,updatedAt:serverTimestamp()};
+if(id)await updateDoc(doc(adminDb,"products",id),data);
+else await addDoc(collection(adminDb,"products"),data);
+alert("વસ્તુ સેવ થઈ ગઈ.");showProductManager();
+}catch(e){alert("વસ્તુ સેવ થઈ નથી: "+e.message)}
+}
+async function disableProduct(id){
+if(!isAdmin())return;
+if(!confirm("આ વસ્તુ ગ્રાહકોને દેખાતી બંધ કરવી છે?"))return;
+try{await updateDoc(doc(adminDb,"products",id),{active:false,updatedAt:serverTimestamp()});alert("વસ્તુ બંધ થઈ ગઈ.");showProductManager()}
+catch(e){alert("વસ્તુ બંધ થઈ નથી: "+e.message)}
+}
+async function seedProducts(){
+if(!isAdmin())return;
+if(!confirm("શરૂઆતની 14 ડેમો વસ્તુઓ ઉમેરવી છે?"))return;
+try{
+for(const p of defaultProducts){
+await addDoc(collection(adminDb,"products"),{...p,active:true,createdAt:serverTimestamp()});
+}
+alert("ડેમો વસ્તુઓ ઉમેરાઈ ગઈ. હવે સાચી કિંમતો તપાસો.");showProductManager();
+}catch(e){alert("વસ્તુઓ ઉમેરાઈ નથી: "+e.message)}
+}
+async function showAdminHistory(){
+let m=document.getElementById("main");
+m.innerHTML="<div class='card'>ઓર્ડર લોડ થઈ રહ્યા છે...</div>";
+try{
+let h=await getOrders();h.sort((a,b)=>(b.orderNo||"").localeCompare(a.orderNo||""));
+m.innerHTML=`<div class="card"><h2>📋 Cloud ઓર્ડર હિસ્ટ્રી</h2>
+${h.length?h.map(o=>orderHTML(o,true)).join(""):"હજુ કોઈ ઓર્ડર નથી."}
+<button onclick="loadAdmin()">Admin પર પાછા જાઓ</button></div>`;
+}catch(e){m.innerHTML=`<div class="card">ઓર્ડર લોડ થયા નથી: ${safe(e.message)}</div>`}
+}
+
+  async function updateStatus(id,status){
+if(!isAdmin())return;
+try{await updateDoc(doc(adminDb,"orders",id),{status});showAdminHistory()}
+catch(e){alert("સ્ટેટસ બદલાયો નથી: "+e.message)}
+}
+async function deleteOrder(id){
+if(!isAdmin())return;
+try{
+await deleteDoc(doc(adminDb,"orders",id));
+showAdminHistory();
+}
+catch(e){
+alert("ઓર્ડર ડિલીટ થયો નથી: "+e.message);
+}
+}
+
+async function adminLogout(){
+try{
+await signOut(adminAuth);
+showProducts();
+alert("Admin Logout સફળ થયું.");
+}
+catch(e){
+alert("Logout Error: "+e.message);
+}
+}
+
+window.showProducts=showProducts;
+window.showHistory=showHistory;
+window.showAdmin=showAdmin;
+window.add=add;
+window.qty=qty;
+window.placeOrder=placeOrder;
+window.adminLogin=adminLogin;
+window.updateStatus=updateStatus;
+  
+window.deleteOrder=deleteOrder;
+window.adminLogout=adminLogout;
+window.loadAdmin=loadAdmin;
+window.showAdminHistory=showAdminHistory;
+window.toggleOrders=toggleOrders;
+window.showProductManager=showProductManager;
+window.saveProduct=saveProduct;
+window.clearProductForm=clearProductForm;
+window.editProduct=editProduct;
+window.disableProduct=disableProduct;
+window.seedProducts=seedProducts;
+window.chooseCategory=chooseCategory;
+window.searchProducts=searchProducts;
+  
+  startFirebase();
+
+</script>
+
+</body>
+
+</html>
